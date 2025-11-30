@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/activity.dart';
-import '../services/local_storage.dart';
+import '../services/api_service.dart';
 
 class LogActivityScreen extends StatefulWidget {
   const LogActivityScreen({super.key});
@@ -16,6 +16,7 @@ class LogActivityScreen extends StatefulWidget {
 class _LogActivityScreenState extends State<LogActivityScreen> {
   final ImagePicker _picker = ImagePicker();
   XFile? _image;
+  final ApiService _api = ApiService();
   Position? _currentPosition;
   bool _loading = false;
 
@@ -30,14 +31,18 @@ class _LogActivityScreenState extends State<LogActivityScreen> {
     if (!serviceEnabled) return;
 
     LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return;
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) return;
     }
 
     Position pos = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high);
-    setState(() => _currentPosition = pos);
+    setState(() {
+      _currentPosition = pos;
+    });
   }
 
   Future<void> _captureImage() async {
@@ -47,26 +52,28 @@ class _LogActivityScreenState extends State<LogActivityScreen> {
 
   Future<void> _saveActivity() async {
     if (_currentPosition == null) return;
+
     setState(() => _loading = true);
 
-    final activity = Activity(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+    Activity activity = Activity(
+      id: '', // backend assigns
       latitude: _currentPosition!.latitude,
       longitude: _currentPosition!.longitude,
-      imagePath: _image?.path,
       timestamp: DateTime.now(),
+      imagePath: _image?.path,
     );
 
-    final activities = await LocalStorage.loadActivities();
-    activities.add(activity);
-    await LocalStorage.saveActivities(activities);
-
-    setState(() => _loading = false);
-
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Activity logged!')));
-
-    Navigator.pop(context, activity);
+    try {
+      final saved = await _api.addActivity(activity);
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Activity logged!')));
+      Navigator.pop(context, saved);
+    } catch (e) {
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Failed: $e')));
+    }
   }
 
   @override
@@ -74,14 +81,14 @@ class _LogActivityScreenState extends State<LogActivityScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Log Activity')),
       body: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(16),
         child: _currentPosition == null
             ? const Center(child: CircularProgressIndicator())
             : Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
-                'Location: ${_currentPosition!.latitude.toStringAsFixed(4)}, ${_currentPosition!.longitude.toStringAsFixed(4)}'),
+                'Location: ${_currentPosition!.latitude}, ${_currentPosition!.longitude}'),
             const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: _captureImage,
@@ -96,17 +103,12 @@ class _LogActivityScreenState extends State<LogActivityScreen> {
                   width: 200, height: 200),
             const Spacer(),
             ElevatedButton.icon(
-              onPressed: _saveActivity,
+              onPressed: _loading ? null : _saveActivity,
               icon: const Icon(Icons.save),
               label: _loading
-                  ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2, color: Colors.white),
-              )
+                  ? const CircularProgressIndicator()
                   : const Text('Save Activity'),
-            ),
+            )
           ],
         ),
       ),

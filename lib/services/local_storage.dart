@@ -1,22 +1,18 @@
-import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/activity.dart';
 
 class LocalStorage {
-  static const String keyActivities = 'activities';
-
-  static Future<List<Activity>> loadActivities() async {
+  Future<void> saveString(String key, String value) async {
     final prefs = await SharedPreferences.getInstance();
-    final jsonString = prefs.getString(keyActivities);
-    if (jsonString == null) return [];
-    final List list = jsonDecode(jsonString);
-    return list.map((e) => Activity.fromJson(e)).toList();
+    await prefs.setString(key, value);
   }
 
-  static Future<void> saveActivities(List<Activity> activities) async {
+  Future<String?> getString(String key) async {
     final prefs = await SharedPreferences.getInstance();
-    final jsonString =
-    jsonEncode(activities.map((a) => a.toJson()).toList());
-    await prefs.setString(keyActivities, jsonString);
+    return prefs.getString(key);
+  }
+
+  Future<void> remove(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(key);
   }
 }

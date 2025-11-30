@@ -9,9 +9,11 @@ class LocationService {
     }
 
     LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return null;
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) return null;
     }
 
     return await Geolocator.getCurrentPosition(

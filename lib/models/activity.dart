@@ -13,6 +13,16 @@ class Activity {
     required this.timestamp,
   });
 
+  factory Activity.fromJson(Map<String, dynamic> json) {
+    return Activity(
+      id: json['id'],
+      latitude: (json['latitude'] as num).toDouble(),
+      longitude: (json['longitude'] as num).toDouble(),
+      imagePath: json['imagePath'],
+      timestamp: DateTime.parse(json['timestamp']),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'latitude': latitude,
@@ -20,12 +30,4 @@ class Activity {
     'imagePath': imagePath,
     'timestamp': timestamp.toIso8601String(),
   };
-
-  factory Activity.fromJson(Map<String, dynamic> json) => Activity(
-    id: json['id'],
-    latitude: (json['latitude'] as num).toDouble(),
-    longitude: (json['longitude'] as num).toDouble(),
-    imagePath: json['imagePath'],
-    timestamp: DateTime.parse(json['timestamp']),
-  );
 }

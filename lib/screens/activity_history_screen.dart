@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../models/activity.dart';
-import '../services/local_storage.dart';
+import '../services/api_service.dart';
+import 'dart:io';
 
 class ActivityHistoryScreen extends StatefulWidget {
   const ActivityHistoryScreen({super.key});
@@ -12,10 +12,11 @@ class ActivityHistoryScreen extends StatefulWidget {
 }
 
 class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
+  final ApiService _api = ApiService();
   List<Activity> _activities = [];
   List<Activity> _filtered = [];
-  final TextEditingController _searchController = TextEditingController();
   bool _loading = true;
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
@@ -36,44 +37,33 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
   }
 
   Future<void> _loadActivities() async {
-    final list = await LocalStorage.loadActivities();
-    setState(() {
-      _activities = list;
-      _filtered = list;
-      _loading = false;
-    });
+    try {
+      final list = await _api.fetchActivities();
+      setState(() {
+        _activities = list;
+        _filtered = list;
+        _loading = false;
+      });
+    } catch (e) {
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
   }
 
   Future<void> _deleteActivity(Activity activity) async {
-    _activities.remove(activity);
-    _filtered.remove(activity);
-    await LocalStorage.saveActivities(_activities);
-    setState(() {});
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Activity deleted')));
-  }
-
-  void _showImage(Activity activity) {
-    if (activity.imagePath == null) return;
-
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Activity Image'),
-        content: activity.imagePath != null
-            ? (kIsWeb
-            ? Image.network(activity.imagePath!)
-            : File(activity.imagePath!).existsSync()
-            ? Image.file(File(activity.imagePath!))
-            : const Text('Image not found'))
-            : const Text('No image'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'))
-        ],
-      ),
-    );
+    try {
+      await _api.deleteActivity(activity.id);
+      setState(() {
+        _activities.remove(activity);
+        _filtered.remove(activity);
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Deleted')));
+    } catch (e) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Failed: $e')));
+    }
   }
 
   @override
@@ -85,7 +75,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
           : Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(8.0),
+            padding: const EdgeInsets.all(8),
             child: TextField(
               controller: _searchController,
               decoration: const InputDecoration(
@@ -101,42 +91,31 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                 : ListView.builder(
               itemCount: _filtered.length,
               itemBuilder: (context, index) {
-                final activity = _filtered[index];
-
-                Widget leadingWidget;
-                if (activity.imagePath != null) {
-                  leadingWidget = kIsWeb
-                      ? Image.network(activity.imagePath!,
-                      width: 50,
-                      height: 50,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                      const Icon(Icons.broken_image))
-                      : File(activity.imagePath!).existsSync()
-                      ? Image.file(File(activity.imagePath!),
-                      width: 50,
-                      height: 50,
-                      fit: BoxFit.cover)
+                final a = _filtered[index];
+                Widget leading;
+                if (a.imagePath != null) {
+                  leading = kIsWeb
+                      ? Image.network(a.imagePath!,
+                      width: 50, height: 50, fit: BoxFit.cover)
+                      : File(a.imagePath!).existsSync()
+                      ? Image.file(File(a.imagePath!),
+                      width: 50, height: 50, fit: BoxFit.cover)
                       : const Icon(Icons.broken_image);
                 } else {
-                  leadingWidget = const Icon(Icons.location_on,
+                  leading = const Icon(Icons.location_on,
                       size: 40, color: Colors.blue);
                 }
-
                 return Card(
                   margin: const EdgeInsets.symmetric(
                       horizontal: 12, vertical: 6),
                   child: ListTile(
-                    leading: GestureDetector(
-                      onTap: () => _showImage(activity),
-                      child: leadingWidget,
-                    ),
+                    leading: leading,
                     title: Text(
-                        'Lat: ${activity.latitude.toStringAsFixed(4)}, Lng: ${activity.longitude.toStringAsFixed(4)}'),
-                    subtitle: Text(activity.timestamp.toLocal().toString()),
+                        'Lat: ${a.latitude.toStringAsFixed(4)}, Lng: ${a.longitude.toStringAsFixed(4)}'),
+                    subtitle: Text(a.timestamp.toLocal().toString()),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete, color: Colors.red),
-                      onPressed: () => _deleteActivity(activity),
+                      onPressed: () => _deleteActivity(a),
                     ),
                   ),
                 );
